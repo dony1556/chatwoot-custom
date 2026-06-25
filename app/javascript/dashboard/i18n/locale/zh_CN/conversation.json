@@ -307,7 +307,8 @@
     },
     "SIDEBAR": {
       "CONTACT": "联系人",
-      "COPILOT": "Copilot"
+      "COPILOT": "Copilot",
+      "CUSTOMER_DASHBOARD": "客户统计"
     },
     "VOICE_WIDGET": {
       "INCOMING_CALL": "来电",

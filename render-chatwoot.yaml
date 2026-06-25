@@ -1,0 +1,182 @@
+# Chatwoot on Render Blueprint
+# 部署前需要在 Render Dashboard 设置以下密钥环境变量
+
+services:
+  # Rails Web 应用
+  - type: web
+    name: chatwoot-web
+    runtime: docker
+    dockerfilePath: ./docker/Dockerfile
+    plan: free  # 使用免费层
+    numInstances: 1
+    envVars:
+      # 核心配置
+      - key: RAILS_ENV
+        value: production
+      - key: NODE_ENV
+        value: production
+      - key: INSTALLATION_ENV
+        value: render
+      - key: RAILS_SERVE_STATIC_FILES
+        value: "true"
+      - key: FORCE_SSL
+        value: "true"
+
+      # 数据库连接（从 Render PostgreSQL 自动注入）
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: chatwoot-db
+          property: host
+      - key: POSTGRES_PORT
+        value: "5432"
+      - key: POSTGRES_USERNAME
+        fromDatabase:
+          name: chatwoot-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: chatwoot-db
+          property: password
+      - key: POSTGRES_DATABASE
+        value: chatwoot_production
+
+      # Redis 连接
+      - key: REDIS_URL
+        fromService:
+          name: chatwoot-redis
+          type: pserv
+          property: connectionString
+
+      # 应用 URL
+      - key: FRONTEND_URL
+        sync: false  # 在 Dashboard 设置为你的应用 URL
+
+      # 安全密钥（在 Dashboard 设置）
+      - key: SECRET_KEY_BASE
+        sync: false
+      - key: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+        sync: false
+      - key: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+        sync: false
+      - key: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+        sync: false
+
+      # 邮件配置（可选）
+      - key: MAILER_SENDER_EMAIL
+        sync: false
+      - key: SMTP_ADDRESS
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_AUTHENTICATION
+        value: plain
+      - key: SMTP_ENABLE_STARTTLS_AUTO
+        value: "true"
+
+      # 日志
+      - key: RAILS_LOG_TO_STDOUT
+        value: "true"
+      - key: LOG_LEVEL
+        value: info
+
+    buildCommand: |
+      # 安装系统依赖
+      apt-get update && apt-get install -y \
+        build-essential \
+        libpq-dev \
+        libvips-dev \
+        imagemagick \
+        git \
+        curl \
+        && rm -rf /var/lib/apt/lists/*
+
+      # 安装 Ruby 依赖
+      gem install bundler
+      bundle config set --local without 'development test'
+      bundle install --jobs 4 --retry 3
+
+      # 安装 Node.js 依赖和构建前端
+      npm install -g pnpm@10.2.0
+      pnpm install
+      SECRET_KEY_BASE=precompile_placeholder RAILS_LOG_TO_STDOUT=enabled bundle exec rake assets:precompile
+
+      # 清理
+      rm -rf spec node_modules tmp/cache
+
+    startCommand: |
+      # 运行数据库迁移
+      POSTGRES_STATEMENT_TIMEOUT=600s bundle exec rails db:chatwoot_prepare
+      # 启动 Puma 服务器
+      bundle exec rails server -p $PORT -e production
+
+  # Sidekiq 后台任务
+  - type: worker
+    name: chatwoot-worker
+    runtime: docker
+    dockerfilePath: ./docker/Dockerfile
+    plan: free  # 使用免费层
+    numInstances: 1
+    envVars:
+      # 与 Web 相同的数据库和 Redis 配置
+      - key: RAILS_ENV
+        value: production
+      - key: NODE_ENV
+        value: production
+
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: chatwoot-db
+          property: host
+      - key: POSTGRES_PORT
+        value: "5432"
+      - key: POSTGRES_USERNAME
+        fromDatabase:
+          name: chatwoot-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: chatwoot-db
+          property: password
+      - key: POSTGRES_DATABASE
+        value: chatwoot_production
+
+      - key: REDIS_URL
+        fromService:
+          name: chatwoot-redis
+          type: pserv
+          property: connectionString
+
+      - key: FRONTEND_URL
+        sync: false
+      - key: SECRET_KEY_BASE
+        sync: false
+      - key: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+        sync: false
+      - key: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+        sync: false
+      - key: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+        sync: false
+
+      - key: SIDEKIQ_CONCURRENCY
+        value: "10"
+
+    startCommand: bundle exec sidekiq -C config/sidekiq.yml
+
+databases:
+  # PostgreSQL 数据库
+  - name: chatwoot-db
+    plan: free  # 使用免费层（90 天后自动删除）
+    databaseName: chatwoot_production
+    ipAllowList: []  # 仅允许内部访问
+
+# Redis（作为私有服务）
+services:
+  - type: pserv
+    name: chatwoot-redis
+    runtime: redis
+    plan: free  # 使用免费层
+    ipAllowList: []

@@ -26,10 +26,15 @@ const isCopilotPanelOpen = computed(
   () => uiSettings.value.is_copilot_panel_open
 );
 
+const isCustomerDashboardOpen = computed(
+  () => uiSettings.value.is_customer_dashboard_open
+);
+
 const toggleConversationSidebarToggle = () => {
   updateUISettings({
     is_contact_sidebar_open: !isContactSidebarOpen.value,
     is_copilot_panel_open: false,
+    is_customer_dashboard_open: false,
   });
 };
 
@@ -37,6 +42,7 @@ const handleConversationSidebarToggle = () => {
   updateUISettings({
     is_contact_sidebar_open: true,
     is_copilot_panel_open: false,
+    is_customer_dashboard_open: false,
   });
 };
 
@@ -44,6 +50,15 @@ const handleCopilotSidebarToggle = () => {
   updateUISettings({
     is_contact_sidebar_open: false,
     is_copilot_panel_open: true,
+    is_customer_dashboard_open: false,
+  });
+};
+
+const handleCustomerDashboardToggle = () => {
+  updateUISettings({
+    is_contact_sidebar_open: false,
+    is_copilot_panel_open: false,
+    is_customer_dashboard_open: !isCustomerDashboardOpen.value,
   });
 };
 
@@ -70,6 +85,18 @@ useKeyboardEvents(keyboardEvents);
       }"
       icon="i-ph-user-bold"
       @click="handleConversationSidebarToggle"
+    />
+    <Button
+      v-tooltip="$t('CONVERSATION.SIDEBAR.CUSTOMER_DASHBOARD')"
+      ghost
+      slate
+      sm
+      class="!rounded-full transition-all duration-[250ms] ease-out active:!scale-95 active:!brightness-105 active:duration-75"
+      :class="{
+        'bg-n-alpha-2 active:shadow-sm': isCustomerDashboardOpen,
+      }"
+      icon="i-ph-chart-bar-bold"
+      @click="handleCustomerDashboardToggle"
     />
     <Button
       v-if="showCopilotTab"
